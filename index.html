@@ -19,21 +19,21 @@ h2{margin-top:24px}
 <div class="container">
   <h1>Weak-Point Tracker</h1>
   <p class="desc">Connect your Hevy account to see your recent training volume by muscle group and spot imbalances.</p>
-  <button id="login">Connect Hevy</button>
-  <button id="logout" style="display:none;background:#ff453a">Logout</button>
+  <button onclick="connect()">Connect Hevy</button>
+  <button id="logout" style="display:none;background:#ff453a" onclick="logout()">Logout</button>
   <div id="results"></div>
 </div>
 <script>
 const CLIENT_ID = '346d169c8db1532f9b37b4704d32274f';
 const REDIRECT = 'https://weak-point-tracker.vercel.app';
 
-document.getElementById('login').onclick = () => {
+function connect() {
   window.location.href = `https://hevy.com/oauth/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT)}&response_type=code&scope=read-workout`;
-};
-document.getElementById('logout').onclick = () => {
+}
+function logout() {
   localStorage.removeItem('hevy_token');
   location.reload();
-};
+}
 
 const params = new URLSearchParams(window.location.search);
 const code = params.get('code');
@@ -62,7 +62,6 @@ if (code) {
 }
 
 async function loadWorkouts(token) {
-  document.getElementById('login').style.display = 'none';
   document.getElementById('logout').style.display = 'inline-block';
   try {
     const res = await fetch('https://api.hevyapp.com/v1/workouts?limit=30', {
@@ -71,42 +70,4 @@ async function loadWorkouts(token) {
     const data = await res.json();
     analyze(data.workouts || []);
   } catch (e) {
-    document.getElementById('results').innerHTML = 'Could not load workouts. Try logging out and back in.';
-  }
-}
-
-function analyze(workouts) {
-  if (!workouts.length) {
-    document.getElementById('results').innerHTML = '<p>No workouts found in your account yet.</p>';
-    return;
-  }
-
-  const volume = { chest:0, back:0, shoulders:0, legs:0, arms:0, core:0 };
-  const map = {
-    bench:'chest', incline:'chest', fly:'chest', 'chest press':'chest', dip:'chest',
-    row:'back', pulldown:'back', 'pull-up':'back', 'pullup':'back', 'lat':'back', extension:'back', 't-bar':'back', 'tbar':'back',
-    'shoulder press':'shoulders', 'overhead':'shoulders', 'lateral':'shoulders', 'rear delt':'shoulders', 'face pull':'shoulders',
-    squat:'legs', rdl:'legs', 'leg press':'legs', 'leg extension':'legs', 'leg curl':'legs', lunge:'legs', 'hack':'legs',
-    curl:'arms', pushdown:'arms', 'tricep':'arms', 'bicep':'arms',
-    'plank':'core', 'crunch':'core', 'pallof':'core', 'ab':'core'
-  };
-
-  workouts.forEach(w => {
-    (w.exercises || []).forEach(ex => {
-      const name = (ex.title || '').toLowerCase();
-      for (const [key, group] of Object.entries(map)) {
-        if (name.includes(key)) volume[group] += (ex.sets?.length || 0);
-      }
-    });
-  });
-
-  let html = '<h2>Recent volume</h2><p style="color:#aaa">Based on your last ' + workouts.length + ' workouts</p>';
-  const total = Object.values(volume).reduce((a,b)=>a+b,0) || 1;
-  for (const [g, s] of Object.entries(volume)) {
-    const pct = Math.round(s/total*100);
-    html += `<p>${g}: ${s} sets (${pct}%)</p>`;
-  }
-
-  html += '<h2>Flags</h2>';
-  let flags = 0;
-  if (volume.back < volume.chest * 0.
+    document.getElementById('results').innerHTML = 'Could
