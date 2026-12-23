@@ -30,13 +30,23 @@ const params = new URLSearchParams(window.location.search);
 const code = params.get('code');
 if (code) {
   document.getElementById('results').innerHTML = 'Connecting…';
-  fetch('/api/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ code })
-  })
-  .then(r => r.json())
-  .then(data => {
+ fetch('/api/token', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ code })
+})
+.then(r => r.json())
+.then(data => {
+  if (data.access_token) {
+    localStorage.setItem('hevy_token', data.access_token);
+    loadWorkouts(data.access_token);
+  } else {
+    document.getElementById('results').innerHTML = 'Login failed: ' + JSON.stringify(data);
+  }
+})
+.catch(err => {
+  document.getElementById('results').innerHTML = 'Network error: ' + err.message;
+});
     if (data.access_token) {
       localStorage.setItem('hevy_token', data.access_token);
       loadWorkouts(data.access_token);
