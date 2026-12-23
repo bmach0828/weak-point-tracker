@@ -143,4 +143,21 @@ function analyze(workouts) {
   const back = volume['lats'] + volume['mid back'] + volume['lower back'];
   if (back < chest * 0.85) html += '<p class="alert">Back is lagging behind chest.</p>';
   else html += '<p class="good">Back volume is solid relative to chest.</p>';
-  if (volume['upper chest'] < volume['mid chest'] * 0.5) html += '<p
+  if (volume['upper chest'] < volume['mid chest'] * 0.5) html += '<p class="alert">Upper chest is undertrained vs mid chest.</p>';
+  if (volume['rear delts'] < volume['front delts'] * 0.6) html += '<p class="alert">Rear delts are low.</p>';
+  if (volume['side delts'] < 10) html += '<p class="alert">Side delts need more volume.</p>';
+  if ((volume['quads'] + volume['hamstrings'] + volume['glutes']) < chest * 0.7) html += '<p class="alert">Legs are low relative to upper body.</p>';
+  html += '</div>';
+
+  html += '<div class="card"><h2>Recent workouts</h2>';
+  workouts.slice(0,10).forEach(w => {
+    const date = new Date(w.created_at || w.start_time || Date.now()).toLocaleDateString();
+    html += `<p class="workout">${date} — ${w.title || 'Workout'} (${(w.exercises||[]).length} exercises)</p>`;
+  });
+  html += '</div>';
+
+  document.getElementById('results').innerHTML = html;
+}
+</script>
+</body>
+</html>
