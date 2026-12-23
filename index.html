@@ -13,14 +13,13 @@ button{background:#0a84ff;color:#fff;border:none;padding:12px 20px;border-radius
 #logout{background:#ff453a}
 .card{background:#1c1c1e;border-radius:12px;padding:16px;margin-bottom:16px}
 .card h2{margin:0 0 12px;font-size:1.1rem}
-.group{margin-bottom:18px}
-.group-title{font-weight:600;margin-bottom:6px}
 .bar-row{display:flex;align-items:center;margin:6px 0;font-size:0.95rem}
 .bar-label{width:100px;flex-shrink:0}
 .bar-track{flex:1;background:#2c2c2e;border-radius:6px;height:8px;margin:0 10px;overflow:hidden}
 .bar-fill{height:100%;background:#0a84ff;border-radius:6px}
 .sub .bar-fill{background:#5e5ce6}
 .pct{width:40px;text-align:right;color:#888;font-size:0.85rem}
+.lifts{color:#aaa;font-size:0.8rem;margin:2px 0 8px 100px}
 .alert{color:#ff9f0a;margin:6px 0}
 .good{color:#30d158;margin:6px 0}
 .workout{color:#aaa;font-size:0.9rem;margin:4px 0}
@@ -29,7 +28,7 @@ button{background:#0a84ff;color:#fff;border:none;padding:12px 20px;border-radius
 <body>
 <div class="container">
   <h1>Weak-Point Tracker</h1>
-  <p class="desc">Connect your Hevy account to see volume by major muscle group, then the breakdown inside each one.</p>
+  <p class="desc">Connect your Hevy account to see volume by major muscle group, the breakdown inside each one, and the lifts that contributed.</p>
   <button onclick="connect()">Connect Hevy</button>
   <button id="logout" style="display:none" onclick="logout()">Logout</button>
   <div id="results"></div>
@@ -99,6 +98,8 @@ function analyze(workouts) {
     'quads':0, 'hamstrings':0, 'glutes':0,
     'core':0
   };
+  const lifts = {};
+  Object.keys(sub).forEach(k => lifts[k] = new Set());
 
   const map = [
     ['incline', 'upper chest'], ['upper chest', 'upper chest'],
@@ -123,7 +124,10 @@ function analyze(workouts) {
       const name = (ex.title || '').toLowerCase();
       const sets = ex.sets?.length || 0;
       for (const [key, group] of map) {
-        if (name.includes(key)) sub[group] += sets;
+        if (name.includes(key)) {
+          sub[group] += sets;
+          lifts[group].add(ex.title);
+        }
       }
     });
   });
@@ -166,11 +170,13 @@ function analyze(workouts) {
       const s = sub[key];
       if (s === 0) return;
       const pct = Math.round(s / groupTotal * 100);
+      const liftList = Array.from(lifts[key]).slice(0, 5).join(', ');
       html += `<div class="bar-row sub">
         <div class="bar-label">${label}</div>
         <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
         <div class="pct">${pct}%</div>
-      </div>`;
+      </div>
+      <div class="lifts">${liftList || '—'}</div>`;
     });
     html += '</div>';
   });
