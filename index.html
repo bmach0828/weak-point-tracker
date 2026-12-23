@@ -7,7 +7,7 @@
 <style>
 body{font-family:system-ui;background:#111;color:#fff;margin:0;padding:20px}
 .container{max-width:600px;margin:0 auto}
-button{background:#0a84ff;color:#fff;border:none;padding:12px 24px;border-radius:8px;font-size:1rem}
+button{background:#0a84ff;color:#fff;border:none;padding:12px 24px;border-radius:8px;font-size:1rem;cursor:pointer}
 #results p{margin:8px 0}
 .alert{color:#ff9f0a;font-weight:bold}
 </style>
@@ -30,29 +30,22 @@ const params = new URLSearchParams(window.location.search);
 const code = params.get('code');
 if (code) {
   document.getElementById('results').innerHTML = 'Connecting…';
- fetch('/api/token', {
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify({ code })
-})
-.then(r => r.json())
-.then(data => {
-  if (data.access_token) {
-    localStorage.setItem('hevy_token', data.access_token);
-    loadWorkouts(data.access_token);
-  } else {
-    document.getElementById('results').innerHTML = 'Login failed: ' + JSON.stringify(data);
-  }
-})
-.catch(err => {
-  document.getElementById('results').innerHTML = 'Network error: ' + err.message;
-});
+  fetch('/api/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code })
+  })
+  .then(r => r.json())
+  .then(data => {
     if (data.access_token) {
       localStorage.setItem('hevy_token', data.access_token);
       loadWorkouts(data.access_token);
     } else {
       document.getElementById('results').innerHTML = 'Login failed: ' + JSON.stringify(data);
     }
+  })
+  .catch(err => {
+    document.getElementById('results').innerHTML = 'Network error: ' + err.message;
   });
 } else if (localStorage.getItem('hevy_token')) {
   loadWorkouts(localStorage.getItem('hevy_token'));
