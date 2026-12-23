@@ -5,12 +5,124 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Weak-Point Tracker</title>
 <style>
-body{font-family:system-ui;background:#111;color:#fff;margin:0;padding:20px}
-button{background:#0a84ff;color:#fff;border:none;padding:12px 24px;border-radius:8px;font-size:1rem}
+body{font-family:system-ui;background:#111;color:#fff;margin:0;padding:20px;line-height:1.5}
+.container{max-width:600px;margin:0 auto}
+button{background:#0a84ff;color:#fff;border:none;padding:12px 24px;border-radius:8px;font-size:1rem;cursor:pointer;margin-right:8px}
+#results p{margin:6px 0}
+.alert{color:#ff9f0a;font-weight:bold}
+.good{color:#30d158}
+h2{margin-top:24px}
+.desc{color:#aaa;margin-bottom:20px}
 </style>
 </head>
 <body>
+<div class="container">
   <h1>Weak-Point Tracker</h1>
-  <button onclick="alert('Button works'); window.location.href='https://hevy.com/oauth/authorize?client_id=346d169c8db1532f9b37b4704d32274f&redirect_uri=https%3A%2F%2Fweak-point-tracker.vercel.app&response_type=code&scope=read-workout'">Connect Hevy</button>
+  <p class="desc">Connect your Hevy account to see your recent training volume by muscle group and spot imbalances.</p>
+  <button onclick="connect()">Connect Hevy</button>
+  <button id="logout" style="display:none;background:#ff453a" onclick="logout()">Logout</button>
+  <div id="results"></div>
+</div>
+<script>
+const CLIENT_ID = '346d169c8db1532f9b37b4704d32274f';
+const REDIRECT = 'https://weak-point-tracker.vercel.app';
+
+function connect() {
+  window.location.href = `https://hevy.com/oauth/authorize?client_id=${CLIENT_ID}&redirect_uri=${encodeURIComponent(REDIRECT)}&response_type=code&scope=read-workout`;
+}
+function logout() {
+  localStorage.removeItem('hevy_token');
+  location.reload();
+}
+
+const params = new URLSearchParams(window.location.search);
+const code = params.get('code');
+if (code) {
+  document.getElementById('results').innerHTML = 'Connecting…';
+  fetch('/api/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code })
+  })
+  .then(r => r.json())
+  .then(data => {
+    if (data.access_token) {
+      localStorage.setItem('hevy_token', data.access_token);
+      history.replaceState(null, '', '/');
+      loadWorkouts(data.access_token);
+    } else {
+      document.getElementById('results').innerHTML = 'Login failed: ' + JSON.stringify(data);
+    }
+  })
+  .catch(err => {
+    document.getElementById('results').innerHTML = 'Network error: ' + err.message;
+  });
+} else if (localStorage.getItem('hevy_token')) {
+  loadWorkouts(localStorage.getItem('hevy_token'));
+}
+
+async function loadWorkouts(token) {
+  document.getElementById('logout').style.display = 'inline-block';
+  try {
+    const res = await fetch('https://api.hevyapp.com/v1/workouts?limit=30', {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await res.json();
+    analyze(data.workouts || []);
+  } catch (e) {
+    document.getElementById('results').innerHTML = 'Could not load workouts. Try logging out and back in.';
+  }
+}
+
+function analyze(workouts) {
+  if (!workouts.length) {
+    document.getElementById('results').innerHTML = '<p>No workouts found in your account yet.</p>';
+    return;
+  }
+
+  const volume = { chest:0, back:0, shoulders:0, legs:0, arms:0, core:0 };
+  const map = {
+    bench:'chest', incline:'chest', fly:'chest', 'chest press':'chest', dip:'chest',
+    row:'back', pulldown:'back', 'pull-up':'back', 'pullup':'back', 'lat':'back', extension:'back', 't-bar':'back', 'tbar':'back',
+    'shoulder press':'shoulders', 'overhead':'shoulders', 'lateral':'shoulders', 'rear delt':'shoulders', 'face pull':'shoulders',
+    squat:'legs', rdl:'legs', 'leg press':'legs', 'leg extension':'legs', 'leg curl':'legs', lunge:'legs', 'hack':'legs',
+    curl:'arms', pushdown:'arms', 'tricep':'arms', 'bicep':'arms',
+    'plank':'core', 'crunch':'core', 'pallof':'core', 'ab':'core'
+  };
+
+  workouts.forEach(w => {
+    (w.exercises || []).forEach(ex => {
+      const name = (ex.title || '').toLowerCase();
+      for (const [key, group] of Object.entries(map)) {
+        if (name.includes(key)) volume[group] += (ex.sets?.length || 0);
+      }
+    });
+  });
+
+  let html = '<h2>Recent volume</h2><p style="color:#aaa">Based on your last ' + workouts.length + ' workouts</p>';
+  const total = Object.values(volume).reduce((a,b)=>a+b,0) || 1;
+  for (const [g, s] of Object.entries(volume)) {
+    const pct = Math.round(s/total*100);
+    html += `<p>${g}: ${s} sets (${pct}%)</p>`;
+  }
+
+  html += '<h2>Flags</h2>';
+  let flags = 0;
+  if (volume.back < volume.chest * 0.85) { html += '<p class="alert">Back is lagging behind chest.</p>'; flags++; }
+  else html += '<p class="good">Back volume is solid relative to chest.</p>';
+  if (volume.shoulders < volume.chest * 0.4) { html += '<p class="alert">Shoulders are undertrained.</p>'; flags++; }
+  if (volume.legs < volume.chest * 0.6) { html += '<p class="alert">Legs are low relative to upper body.</p>'; flags++; }
+  if (volume.core < 10) { html += '<p class="alert">Very little core work.</p>'; flags++; }
+  if (flags === 0) html += '<p class="good">No major imbalances detected.</p>';
+
+  html += '<h2>Last 10 workouts</h2>';
+  workouts.slice(0,10).forEach(w => {
+    const date = new Date(w.created_at || w.start_time || Date.now()).toLocaleDateString();
+    html += `<p>${date} — ${w.title || 'Workout'} (${(w.exercises||[]).length} exercises)</p>`;
+  });
+
+  document.getElementById('results').innerHTML = html;
+}
+</script>
 </body>
 </html>
