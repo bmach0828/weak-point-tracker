@@ -13,10 +13,13 @@ button{background:#0a84ff;color:#fff;border:none;padding:12px 20px;border-radius
 #logout{background:#ff453a}
 .card{background:#1c1c1e;border-radius:12px;padding:16px;margin-bottom:16px}
 .card h2{margin:0 0 12px;font-size:1.1rem}
-.bar-row{display:flex;align-items:center;margin:8px 0;font-size:0.95rem}
-.bar-label{width:110px;flex-shrink:0}
+.group{margin-bottom:18px}
+.group-title{font-weight:600;margin-bottom:6px}
+.bar-row{display:flex;align-items:center;margin:6px 0;font-size:0.95rem}
+.bar-label{width:100px;flex-shrink:0}
 .bar-track{flex:1;background:#2c2c2e;border-radius:6px;height:8px;margin:0 10px;overflow:hidden}
 .bar-fill{height:100%;background:#0a84ff;border-radius:6px}
+.sub .bar-fill{background:#5e5ce6}
 .pct{width:40px;text-align:right;color:#888;font-size:0.85rem}
 .alert{color:#ff9f0a;margin:6px 0}
 .good{color:#30d158;margin:6px 0}
@@ -26,7 +29,7 @@ button{background:#0a84ff;color:#fff;border:none;padding:12px 20px;border-radius
 <body>
 <div class="container">
   <h1>Weak-Point Tracker</h1>
-  <p class="desc">Connect your Hevy account to see detailed volume by muscle group and spot imbalances.</p>
+  <p class="desc">Connect your Hevy account to see volume by major muscle group, then the breakdown inside each one.</p>
   <button onclick="connect()">Connect Hevy</button>
   <button id="logout" style="display:none" onclick="logout()">Logout</button>
   <div id="results"></div>
@@ -88,7 +91,7 @@ function analyze(workouts) {
     return;
   }
 
-  const volume = {
+  const sub = {
     'upper chest':0, 'mid chest':0, 'lower chest':0,
     'lats':0, 'mid back':0, 'lower back':0,
     'front delts':0, 'side delts':0, 'rear delts':0,
@@ -120,14 +123,24 @@ function analyze(workouts) {
       const name = (ex.title || '').toLowerCase();
       const sets = ex.sets?.length || 0;
       for (const [key, group] of map) {
-        if (name.includes(key)) volume[group] += sets;
+        if (name.includes(key)) sub[group] += sets;
       }
     });
   });
 
-  const total = Object.values(volume).reduce((a,b)=>a+b,0) || 1;
-  let html = '<div class="card"><h2>Volume breakdown</h2><p style="color:#888;margin:0 0 12px">Last ' + workouts.length + ' workouts</p>';
-  for (const [g, s] of Object.entries(volume)) {
+  const major = {
+    chest: sub['upper chest'] + sub['mid chest'] + sub['lower chest'],
+    back: sub['lats'] + sub['mid back'] + sub['lower back'],
+    shoulders: sub['front delts'] + sub['side delts'] + sub['rear delts'],
+    arms: sub['biceps'] + sub['triceps'],
+    legs: sub['quads'] + sub['hamstrings'] + sub['glutes'],
+    core: sub['core']
+  };
+
+  const total = Object.values(major).reduce((a,b)=>a+b,0) || 1;
+
+  let html = '<div class="card"><h2>Major groups</h2><p style="color:#888;margin:0 0 12px">Last ' + workouts.length + ' workouts</p>';
+  for (const [g, s] of Object.entries(major)) {
     if (s === 0) continue;
     const pct = Math.round(s/total*100);
     html += `<div class="bar-row">
@@ -138,15 +151,36 @@ function analyze(workouts) {
   }
   html += '</div>';
 
+  const breakdowns = [
+    { title: 'Chest', items: [['upper chest','upper'], ['mid chest','mid'], ['lower chest','lower']] },
+    { title: 'Back', items: [['lats','lats'], ['mid back','mid'], ['lower back','lower']] },
+    { title: 'Shoulders', items: [['front delts','front'], ['side delts','side'], ['rear delts','rear']] },
+    { title: 'Arms', items: [['biceps','biceps'], ['triceps','triceps']] },
+    { title: 'Legs', items: [['quads','quads'], ['hamstrings','hams'], ['glutes','glutes']] }
+  ];
+
+  breakdowns.forEach(b => {
+    const groupTotal = major[b.title.toLowerCase()] || 1;
+    html += `<div class="card"><h2>${b.title}</h2>`;
+    b.items.forEach(([key, label]) => {
+      const s = sub[key];
+      if (s === 0) return;
+      const pct = Math.round(s / groupTotal * 100);
+      html += `<div class="bar-row sub">
+        <div class="bar-label">${label}</div>
+        <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+        <div class="pct">${pct}%</div>
+      </div>`;
+    });
+    html += '</div>';
+  });
+
   html += '<div class="card"><h2>Flags</h2>';
-  const chest = volume['upper chest'] + volume['mid chest'] + volume['lower chest'];
-  const back = volume['lats'] + volume['mid back'] + volume['lower back'];
-  if (back < chest * 0.85) html += '<p class="alert">Back is lagging behind chest.</p>';
+  if (major.back < major.chest * 0.85) html += '<p class="alert">Back is lagging behind chest.</p>';
   else html += '<p class="good">Back volume is solid relative to chest.</p>';
-  if (volume['upper chest'] < volume['mid chest'] * 0.5) html += '<p class="alert">Upper chest is undertrained vs mid chest.</p>';
-  if (volume['rear delts'] < volume['front delts'] * 0.6) html += '<p class="alert">Rear delts are low.</p>';
-  if (volume['side delts'] < 10) html += '<p class="alert">Side delts need more volume.</p>';
-  if ((volume['quads'] + volume['hamstrings'] + volume['glutes']) < chest * 0.7) html += '<p class="alert">Legs are low relative to upper body.</p>';
+  if (sub['upper chest'] < sub['mid chest'] * 0.5) html += '<p class="alert">Upper chest is undertrained vs mid chest.</p>';
+  if (sub['rear delts'] < sub['front delts'] * 0.6) html += '<p class="alert">Rear delts are low.</p>';
+  if (major.legs < major.chest * 0.7) html += '<p class="alert">Legs are low relative to upper body.</p>';
   html += '</div>';
 
   html += '<div class="card"><h2>Recent workouts</h2>';
